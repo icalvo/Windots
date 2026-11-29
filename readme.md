@@ -49,7 +49,7 @@ My personal Windows-friendly dotfiles. Supports automatic installation of depend
 > Under _**active development**_, expect changes. Existing configuration files will be overwritten. Please make a backup of any files you wish to keep before proceeding.
 
 1. Clone the repository to your preferred location.
-2. Run `dotnet run Setup.cs` from an elevated terminal. Use `dotnet run Setup.cs -- --dry-run` to preview the changes first (no elevation required).
+2. Run `dotnet run Setup.cs -- --all` from an elevated terminal. Pass individual flags (e.g. `--symlinks`, `--choco`) to run only those steps; with no step flags, nothing is done. Use `--dry-run` to preview changes first (no elevation required).
 
 ## 🤝 Contributing
 

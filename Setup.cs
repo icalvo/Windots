@@ -5,8 +5,10 @@
 // ╚███╔███╔╝██║██║ ╚████║██████╔╝╚██████╔╝   ██║   ███████║
 //  ╚══╝╚══╝ ╚═╝╚═╝  ╚═══╝╚═════╝  ╚═════╝    ╚═╝   ╚══════╝
 // Setup.cs - single-file C# port of Setup.ps1
-// Run with:  dotnet run Setup.cs            (from an elevated terminal)
-//      or:   dotnet run Setup.cs -- --dry-run   (preview, no changes, no elevation needed)
+// Run with:  dotnet run Setup.cs -- --all              (everything, elevated)
+//            dotnet run Setup.cs -- --symlinks --choco (selected steps)
+//            dotnet run Setup.cs -- --all --dry-run    (preview, no elevation needed)
+// Steps: --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 #:property TargetFramework=net10.0-windows
@@ -19,7 +21,31 @@ using System.Security.Principal;
 using System.Text;
 using WindowsShortcutFactory;
 
-bool dryRun = args.Contains("--dry-run", StringComparer.OrdinalIgnoreCase);
+bool HasFlag(string name) => args.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+bool dryRun = HasFlag("--dry-run");
+bool all = HasFlag("--all");
+bool doWinget = all || HasFlag("--winget");
+bool doChoco = all || HasFlag("--choco");
+bool doPsModules = all || HasFlag("--ps-modules");
+bool doDotnetTools = all || HasFlag("--dotnet-tools");
+bool doCleanup = all || HasFlag("--cleanup");
+bool doEnv = all || HasFlag("--env");
+bool doSymlinks = all || HasFlag("--symlinks");
+bool doBat = all || HasFlag("--bat");
+bool doStartup = all || HasFlag("--startup");
+
+bool anySelected = doWinget || doChoco || doPsModules || doDotnetTools
+    || doCleanup || doEnv || doSymlinks || doBat || doStartup;
+
+if (!anySelected)
+{
+    Console.WriteLine("No setup steps selected — nothing to do.");
+    Console.WriteLine("Pass --all, or one or more of:");
+    Console.WriteLine("  --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup");
+    Console.WriteLine("Optional: --dry-run (preview only, no elevation required)");
+    return 0;
+}
 
 string scriptRoot = GetScriptRoot();
 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -124,98 +150,121 @@ if (!dryRun && !IsAdministrator())
     return 1;
 }
 
-// Install missing winget dependencies
-Console.WriteLine("Installing missing dependencies...");
-string installedWinget = dryRun ? "" : RunCapture("winget", "list");
-foreach (var dep in wingetDeps)
+if (doWinget)
 {
-    if (installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
-        continue;
-    if (dryRun)
-        Console.WriteLine($"  [winget] would install {dep}");
-    else
-        RunStream("winget", $"install --id {dep}");
-}
-
-// Path refresh so freshly-installed tools (choco, bat, ...) are resolvable
-RefreshPath();
-
-// Install missing chocolatey dependencies
-var installedChoco = (dryRun ? "" : RunCapture("choco", "list --local --limit-output --id-only"))
-    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-foreach (var dep in chocoDeps)
-{
-    if (installedChoco.Contains(dep, StringComparer.OrdinalIgnoreCase))
-        continue;
-    if (dryRun)
-        Console.WriteLine($"  [choco] would install {dep}");
-    else
-        RunStream("choco", $"install {dep} -y");
-}
-
-// Install PowerShell modules
-foreach (var module in psModules)
-{
-    if (dryRun)
+    Console.WriteLine("Installing missing winget dependencies...");
+    string installedWinget = dryRun ? "" : RunCapture("winget", "list");
+    foreach (var dep in wingetDeps)
     {
-        Console.WriteLine($"  [pwsh] would ensure module {module}");
-        continue;
+        if (installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+            continue;
+        if (dryRun)
+            Console.WriteLine($"  [winget] would install {dep}");
+        else
+            RunStream("winget", $"install --id {dep}");
     }
-    RunStream("pwsh", $"-NoProfile -Command \"if (-not (Get-Module -ListAvailable -Name {module})) {{ Install-Module -Name {module} -Force -AcceptLicense -Scope CurrentUser }}\"");
+
+    // Path refresh so freshly-installed tools (choco, bat, ...) are resolvable
+    RefreshPath();
 }
 
-// Install dotnet tools
-foreach (var tool in dotnetTools)
+if (doChoco)
 {
-    if (dryRun)
-        Console.WriteLine($"  [dotnet] would install tool {tool}");
-    else
-        RunStream("dotnet", $"tool install {tool} -g");
-}
-
-// Delete OOTB Nvim shortcuts (including QT)
-string nvimShortcuts = Path.Combine(home, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Neovim");
-if (Directory.Exists(nvimShortcuts))
-{
-    if (dryRun)
-        Console.WriteLine($"  would remove {nvimShortcuts}");
-    else
-        DeletePath(nvimShortcuts);
-}
-
-// Persist environment variables
-string weztermConfig = Path.Combine(scriptRoot, @"wezterm\wezterm.lua");
-if (dryRun)
-    Console.WriteLine($"  would set user env WEZTERM_CONFIG_FILE={weztermConfig}");
-else
-    Environment.SetEnvironmentVariable("WEZTERM_CONFIG_FILE", weztermConfig, EnvironmentVariableTarget.User);
-
-// Create symbolic links
-Console.WriteLine("Creating Symbolic Links...");
-foreach (var (destination, source) in symlinks)
-{
-    string target = Path.GetFullPath(source, scriptRoot);
-    if (dryRun)
+    Console.WriteLine("Installing missing chocolatey dependencies...");
+    if (!doWinget)
+        RefreshPath();
+    var installedChoco = (dryRun ? "" : RunCapture("choco", "list --local --limit-output --id-only"))
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    foreach (var dep in chocoDeps)
     {
+        if (installedChoco.Contains(dep, StringComparer.OrdinalIgnoreCase))
+            continue;
+        if (dryRun)
+            Console.WriteLine($"  [choco] would install {dep}");
+        else
+            RunStream("choco", $"install {dep} -y");
+    }
+}
+
+if (doPsModules)
+{
+    Console.WriteLine("Installing PowerShell modules...");
+    foreach (var module in psModules)
+    {
+        if (dryRun)
+        {
+            Console.WriteLine($"  [pwsh] would ensure module {module}");
+            continue;
+        }
+        RunStream("pwsh", $"-NoProfile -Command \"if (-not (Get-Module -ListAvailable -Name {module})) {{ Install-Module -Name {module} -Force -AcceptLicense -Scope CurrentUser }}\"");
+    }
+}
+
+if (doDotnetTools)
+{
+    Console.WriteLine("Installing dotnet tools...");
+    foreach (var tool in dotnetTools)
+    {
+        if (dryRun)
+            Console.WriteLine($"  [dotnet] would install tool {tool}");
+        else
+            RunStream("dotnet", $"tool install {tool} -g");
+    }
+}
+
+if (doCleanup)
+{
+    // Delete OOTB Nvim shortcuts (including QT)
+    string nvimShortcuts = Path.Combine(home, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Neovim");
+    if (Directory.Exists(nvimShortcuts))
+    {
+        if (dryRun)
+            Console.WriteLine($"  would remove {nvimShortcuts}");
+        else
+            DeletePath(nvimShortcuts);
+    }
+    else if (dryRun)
+    {
+        Console.WriteLine($"  [cleanup] would remove {nvimShortcuts} (if present)");
+    }
+}
+
+if (doEnv)
+{
+    string weztermConfig = Path.Combine(scriptRoot, @"wezterm\wezterm.lua");
+    if (dryRun)
+        Console.WriteLine($"  would set user env WEZTERM_CONFIG_FILE={weztermConfig}");
+    else
+        Environment.SetEnvironmentVariable("WEZTERM_CONFIG_FILE", weztermConfig, EnvironmentVariableTarget.User);
+}
+
+if (doSymlinks)
+{
+    Console.WriteLine("Creating Symbolic Links...");
+    foreach (var (destination, source) in symlinks)
+    {
+        string target = Path.GetFullPath(source, scriptRoot);
         Console.WriteLine($"  {destination}  ->  {target}");
-        continue;
+        if (!dryRun)
+            CreateSymlink(destination, target);
     }
-    CreateSymlink(destination, target);
 }
 
-// Install bat themes
-if (dryRun)
+if (doBat)
 {
-    Console.WriteLine("  would run: bat cache --clear && bat cache --build");
-}
-else
-{
-    RunStream("bat", "cache --clear");
-    RunStream("bat", "cache --build");
+    if (dryRun)
+    {
+        Console.WriteLine("  would run: bat cache --clear && bat cache --build");
+    }
+    else
+    {
+        RunStream("bat", "cache --clear");
+        RunStream("bat", "cache --build");
+    }
 }
 
-// Create the AutoHotkey startup shortcut
-CreateStartupShortcut();
+if (doStartup)
+    CreateStartupShortcut();
 
 Console.WriteLine(dryRun ? "\nDry run complete." : "\nSetup complete.");
 return 0;
