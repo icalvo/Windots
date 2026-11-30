@@ -140,6 +140,12 @@ string[] dotnetTools =
     "dotnet-suggest",
 ];
 
+// AutoHotkey scripts launched at logon. VimMode2 is an alternate draft and is omitted.
+string[] ahkStartupScripts =
+[
+    "Ignacio.ahk",
+];
+
 // Set working directory
 Directory.SetCurrentDirectory(scriptRoot);
 
@@ -273,7 +279,10 @@ if (doBat)
 }
 
 if (doStartup)
-    CreateStartupShortcut();
+{
+    Console.WriteLine("Creating AutoHotkey startup shortcuts...");
+    CreateStartupShortcuts();
+}
 
 if (doNeovimNightly)
     await UpdateNeovimNightlyAsync(dryRun);
@@ -401,34 +410,76 @@ static void DeletePath(string path)
     }
 }
 
-void CreateStartupShortcut()
+void CreateStartupShortcuts()
 {
-    string targetPath = Path.Combine(home, @"AutoHotKey\Ignacio.ahk");
-    string linkFile = Path.Combine(home, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Ignacio.lnk");
+    string ahkDir = Path.Combine(home, "AutoHotKey");
+    string startupDir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+    string? ahkExe = FindAutoHotkeyExe();
 
-    if (File.Exists(linkFile))
-        return;
-
-    if (dryRun)
+    if (ahkExe is null)
     {
-        Console.WriteLine($"  would create startup shortcut {linkFile} -> {targetPath}");
+        Console.Error.WriteLine("  ! AutoHotkey v2 not found — install via winget (autohotkey.autohotkey) first");
         return;
     }
 
-    try
+    foreach (string scriptName in ahkStartupScripts)
     {
-        using var shortcut = new WindowsShortcut
+        string scriptPath = Path.Combine(ahkDir, scriptName);
+        string linkFile = Path.Combine(startupDir, Path.ChangeExtension(scriptName, ".lnk"));
+
+        if (!dryRun && !File.Exists(scriptPath))
         {
-            Path = targetPath,
-            WorkingDirectory = Path.Combine(home, "AutoHotKey"),
-        };
-        shortcut.Save(linkFile);
-        Process.Start(new ProcessStartInfo(linkFile) { UseShellExecute = true });
+            Console.Error.WriteLine($"  ! Missing script, skipped: {scriptPath}");
+            continue;
+        }
+
+        if (dryRun)
+        {
+            Console.WriteLine($"  would create {linkFile}");
+            Console.WriteLine($"    -> {ahkExe} \"{scriptPath}\"");
+            continue;
+        }
+
+        try
+        {
+            using var shortcut = new WindowsShortcut
+            {
+                Path = ahkExe,
+                Arguments = $"\"{scriptPath}\"",
+                WorkingDirectory = ahkDir,
+            };
+            shortcut.Save(linkFile);
+            Console.WriteLine($"  {linkFile}");
+            Console.WriteLine($"    -> {ahkExe} \"{scriptPath}\"");
+            Process.Start(new ProcessStartInfo(ahkExe, $"\"{scriptPath}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"  ! Failed to create startup shortcut for {scriptName}: {ex.Message}");
+        }
     }
-    catch (Exception ex)
+}
+
+// Prefer the v2 unicode build; winget may install per-user or machine-wide.
+static string? FindAutoHotkeyExe()
+{
+    string[] candidates =
+    [
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            @"Programs\AutoHotkey\v2\AutoHotkey64.exe"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            @"AutoHotkey\v2\AutoHotkey64.exe"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            @"AutoHotkey\v2\AutoHotkey64.exe"),
+    ];
+
+    foreach (string candidate in candidates)
     {
-        Console.Error.WriteLine($"  ! Failed to create startup shortcut: {ex.Message}");
+        if (File.Exists(candidate))
+            return candidate;
     }
+
+    return null;
 }
 
 // Downloads Neovim nightly next to stable (C:\tools\neovim), for use via `vin`.
