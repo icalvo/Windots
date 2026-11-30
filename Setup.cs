@@ -234,10 +234,17 @@ if (doCleanup)
 if (doEnv)
 {
     string weztermConfig = Path.Combine(scriptRoot, @"wezterm\wezterm.lua");
+    string cliDir = Path.Combine(scriptRoot, "CLI");
     if (dryRun)
+    {
         Console.WriteLine($"  would set user env WEZTERM_CONFIG_FILE={weztermConfig}");
+        Console.WriteLine($"  would add to user PATH: {cliDir}");
+    }
     else
+    {
         Environment.SetEnvironmentVariable("WEZTERM_CONFIG_FILE", weztermConfig, EnvironmentVariableTarget.User);
+        AddToUserPath(cliDir);
+    }
 }
 
 if (doSymlinks)
@@ -303,6 +310,34 @@ static void RefreshPath()
     string machine = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) ?? "";
     string user = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "";
     Environment.SetEnvironmentVariable("Path", $"{machine};{user}");
+}
+
+// Permanently adds a directory to the current user's PATH (idempotent).
+static void AddToUserPath(string directory)
+{
+    string resolved = Path.GetFullPath(directory).TrimEnd('\\', '/');
+    string userPath = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "";
+    var entries = userPath
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .ToList();
+
+    if (entries.Any(e => string.Equals(e.TrimEnd('\\', '/'), resolved, StringComparison.OrdinalIgnoreCase)))
+    {
+        Console.WriteLine($"  Path already present in user PATH: {resolved}");
+        return;
+    }
+
+    entries.Add(resolved);
+    Environment.SetEnvironmentVariable("Path", string.Join(';', entries), EnvironmentVariableTarget.User);
+
+    string processPath = Environment.GetEnvironmentVariable("Path") ?? "";
+    if (!processPath.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(e => string.Equals(e.TrimEnd('\\', '/'), resolved, StringComparison.OrdinalIgnoreCase)))
+    {
+        Environment.SetEnvironmentVariable("Path", $"{processPath};{resolved}");
+    }
+
+    Console.WriteLine($"  Added to user PATH: {resolved}");
 }
 
 // Creates symlinks via pwsh so Controlled Folder Access (common on managed laptops)
