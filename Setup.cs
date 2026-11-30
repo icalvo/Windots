@@ -8,7 +8,7 @@
 // Run with:  dotnet run Setup.cs -- --all              (everything, elevated)
 //            dotnet run Setup.cs -- --symlinks --choco (selected steps)
 //            dotnet run Setup.cs -- --all --dry-run    (preview, no elevation needed)
-// Steps: --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup
+// Steps: --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --neovim-nightly
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 #:property TargetFramework=net10.0-windows
@@ -16,6 +16,7 @@
 #:package WindowsShortcutFactory@1.2.0
 
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Security.Principal;
 using System.Text;
@@ -34,15 +35,16 @@ bool doEnv = all || HasFlag("--env");
 bool doSymlinks = all || HasFlag("--symlinks");
 bool doBat = all || HasFlag("--bat");
 bool doStartup = all || HasFlag("--startup");
+bool doNeovimNightly = all || HasFlag("--neovim-nightly");
 
 bool anySelected = doWinget || doChoco || doPsModules || doDotnetTools
-    || doCleanup || doEnv || doSymlinks || doBat || doStartup;
+    || doCleanup || doEnv || doSymlinks || doBat || doStartup || doNeovimNightly;
 
 if (!anySelected)
 {
     Console.WriteLine("No setup steps selected — nothing to do.");
     Console.WriteLine("Pass --all, or one or more of:");
-    Console.WriteLine("  --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup");
+    Console.WriteLine("  --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --neovim-nightly");
     Console.WriteLine("Optional: --dry-run (preview only, no elevation required)");
     return 0;
 }
@@ -266,6 +268,9 @@ if (doBat)
 if (doStartup)
     CreateStartupShortcut();
 
+if (doNeovimNightly)
+    await UpdateNeovimNightlyAsync(dryRun);
+
 Console.WriteLine(dryRun ? "\nDry run complete." : "\nSetup complete.");
 return 0;
 
@@ -388,6 +393,52 @@ void CreateStartupShortcut()
     catch (Exception ex)
     {
         Console.Error.WriteLine($"  ! Failed to create startup shortcut: {ex.Message}");
+    }
+}
+
+// Downloads Neovim nightly next to stable (C:\tools\neovim), for use via `vin`.
+static async Task UpdateNeovimNightlyAsync(bool dryRun)
+{
+    const string uri = "https://github.com/neovim/neovim/releases/download/nightly/nvim-win64.zip";
+    string dest = @"C:\tools\neovim-nightly";
+    string nvimExe = Path.Combine(dest, @"nvim-win64\bin\nvim.exe");
+
+    if (dryRun)
+    {
+        Console.WriteLine($"  [neovim-nightly] would download {uri}");
+        Console.WriteLine($"  [neovim-nightly] would extract to {dest}");
+        return;
+    }
+
+    Console.WriteLine("Updating Neovim nightly...");
+    string zip = Path.Combine(Path.GetTempPath(), "nvim-nightly.zip");
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        await using (var fs = File.Create(zip))
+        {
+            await using var stream = await http.GetStreamAsync(uri);
+            await stream.CopyToAsync(fs);
+        }
+
+        if (Directory.Exists(dest))
+            Directory.Delete(dest, recursive: true);
+
+        Directory.CreateDirectory(dest);
+        ZipFile.ExtractToDirectory(zip, dest);
+
+        if (File.Exists(nvimExe))
+            RunStream(nvimExe, "--version");
+        else
+            Console.Error.WriteLine($"  ! Expected binary missing: {nvimExe}");
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"  ! Failed to update Neovim nightly: {ex.Message}");
+    }
+    finally
+    {
+        try { File.Delete(zip); } catch { /* ignore */ }
     }
 }
 

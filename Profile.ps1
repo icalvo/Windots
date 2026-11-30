@@ -35,20 +35,6 @@ function y {
 }
 function em { doom emacs @args }
 function vin { & "C:\tools\neovim-nightly\nvim-win64\bin\nvim.exe" @args }
-function Update-NeovimNightly
-{
-    <#
-    .SYNOPSIS
-        Downloads and installs the latest Neovim nightly alongside stable.
-    #>
-    $dest = "C:\tools\neovim-nightly"
-    $zip = "$env:TEMP\nvim-nightly.zip"
-    Write-Host "Downloading Neovim nightly..."
-    Invoke-WebRequest -Uri "https://github.com/neovim/neovim/releases/download/nightly/nvim-win64.zip" -OutFile $zip
-    if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-    Expand-Archive $zip $dest -Force
-    & "$dest\nvim-win64\bin\nvim.exe" --version | Select-Object -First 2
-}
 function Invoke-Agent
 {
     param(
