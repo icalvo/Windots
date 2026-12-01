@@ -22,3 +22,5 @@
     cmd = "nvim -d \"$LOCAL\" \"$REMOTE\" \"$MERGED\" -c 'wincmd w' -c 'wincmd J'"
 [credential "https://devops-server.frontiersin.net"]
 	provider = generic
+[http "https://devops-server.frontiersin.net"]
+	allowNTLMAuth = true

@@ -3,3 +3,4 @@ lazygit/state.yml
 db.zo
 k9s/clusters
 k9s/k9s.log
+/lazygit/github_pull_requests.json
