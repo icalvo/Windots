@@ -10,8 +10,7 @@
     "initialCols": 150,
     "initialPosition": ",",
     "initialRows": 38,
-    "keybindings": 
-    [
+    "keybindings": [
         {
             "id": "Terminal.CopyToClipboard",
             "keys": "ctrl+c"
@@ -42,19 +41,15 @@
         }
     ],
     "launchMode": "maximized",
-    "newTabMenu": 
-    [
+    "newTabMenu": [
         {
             "type": "remainingProfiles"
         }
     ],
-    "profiles": 
-    {
-        "defaults": 
-        {
+    "profiles": {
+        "defaults": {
             "colorScheme": "cyberdream",
-            "font": 
-            {
+            "font": {
                 "face": "JetBrainsMono Nerd Font",
                 "size": 12
             },
@@ -62,14 +57,12 @@
             "padding": "4",
             "scrollbarState": "hidden",
             "tabColor": "#B84C4C",
-            "unfocusedAppearance": 
-            {
+            "unfocusedAppearance": {
                 "experimental.pixelShaderPath": "InactivePane.hlsl"
             },
             "useAcrylic": true
         },
-        "list": 
-        [
+        "list": [
             {
                 "commandline": "%SystemRoot%\\System32\\cmd.exe",
                 "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
@@ -84,6 +77,26 @@
                 "source": "Windows.Terminal.PowershellCore"
             },
             {
+                "commandline": "pwsh.exe --nologo -NoExit -Command \"Write-Host 'Launching agent, please wait...'; ag\"",
+                "font": {
+                    "face": "JetBrainsMono Nerd Font",
+                    "size": 9
+                },
+                "guid": "{c8e7f4a1-9b2d-4e5f-a6c3-1d2e3f4a5b6c}",
+                "hidden": true,
+                "name": "PowerShell Compact"
+            },
+            {
+                "commandline": "pwsh.exe --nologo -NoExit -Command \"Write-Host 'Launching agent, please wait...'; agc\"",
+                "font": {
+                    "face": "JetBrainsMono Nerd Font",
+                    "size": 9
+                },
+                "guid": "{d9f8e5b2-0c3e-5f6a-b7d4-2e3f4a5b6c7d}",
+                "hidden": true,
+                "name": "PowerShell Compact Continue"
+            },
+            {
                 "guid": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
                 "hidden": false,
                 "name": "Windows PowerShell"
@@ -96,8 +109,7 @@
             }
         ]
     },
-    "schemes": 
-    [
+    "schemes": [
         {
             "background": "#16181A",
             "black": "#16181A",
@@ -125,22 +137,18 @@
     "showTabsFullscreen": true,
     "showTabsInTitlebar": true,
     "theme": "Subtle Tabs",
-    "themes": 
-    [
+    "themes": [
         {
             "name": "Subtle Tabs",
-            "tab": 
-            {
+            "tab": {
                 "background": "#A04040",
                 "unfocusedBackground": "#1A1C20"
             },
-            "tabRow": 
-            {
+            "tabRow": {
                 "background": "#0E0F12",
                 "unfocusedBackground": "#08090A"
             },
-            "window": 
-            {
+            "window": {
                 "applicationTheme": "dark"
             }
         }

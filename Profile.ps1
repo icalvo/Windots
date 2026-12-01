@@ -21,6 +21,7 @@ Set-Alias -Name which -Value Show-Command
 Set-Alias -Name wtadd -Value New-Worktree
 Set-Alias -Name wt -Value Set-Location-WorkTree
 Set-Alias -Name ag -Value Invoke-Agent
+Set-Alias -Name dev -Value Open-Dev
 
 # Putting the FUN in Functions 🎉
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -68,6 +69,54 @@ function ask
     & ag --mode ask @args
 }
 function agc { & ag --continue @args }
+function Open-Dev
+{
+    param(
+        [Parameter(Position = 0)]
+        [string]$Path = (Get-Location).ProviderPath,
+
+        [switch]$Continue
+    )
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Container))
+    {
+        Write-Error "dev: path not found or not a directory: $Path"
+        return
+    }
+
+    $targetPath = (Resolve-Path -LiteralPath $Path).ProviderPath
+    $folderName = Split-Path -Leaf $targetPath
+    # Startup message + ag/agc live on the WT profile commandline so we never override it
+    # via wt args (that drops the 8pt font, and --appendCommandLine was unreliable here).
+    $aiProfile = if ($Continue) {
+        '{d9f8e5b2-0c3e-5f6a-b7d4-2e3f4a5b6c7d}' # PowerShell Compact Continue
+    } else {
+        '{c8e7f4a1-9b2d-4e5f-a6c3-1d2e3f4a5b6c}' # PowerShell Compact
+    }
+
+    # -w new is required because windowingBehavior is useAnyExisting.
+    # Use & wt.exe (not Start-Process): ArgumentList mangles spaced values like titles / profile names.
+    $wtArgs = @(
+        '-w', 'new',
+        'new-tab', '--title', "$folderName AI", '-d', $targetPath,
+        '-p', $aiProfile, '--suppressApplicationTitle',
+        ';',
+        'split-pane', '--vertical', '--title', "$folderName git", '-d', $targetPath,
+        '--suppressApplicationTitle',
+        'pwsh.exe', '--nologo', '-NoExit', '-Command', 'g',
+        ';',
+        'new-tab', '--title', "$folderName shell", '-d', $targetPath,
+        '--suppressApplicationTitle',
+        ';',
+        'new-tab', '--title', "$folderName CODE", '-d', $targetPath,
+        '--suppressApplicationTitle',
+        'pwsh.exe', '--nologo', '-NoExit', '-Command', 'vin',
+        ';',
+        'focus-tab', '-t', '0'
+    )
+    & wt.exe @wtArgs
+}
+function devc { Open-Dev -Continue @args }
 function Set-Location-WorkTree
 {
     param(
