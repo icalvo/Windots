@@ -9,6 +9,7 @@
 //            dotnet run Setup.cs -- --symlinks --choco (selected steps)
 //            dotnet run Setup.cs -- --all --dry-run    (preview, no elevation needed)
 // Steps: --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --neovim-nightly
+// Neovim: --neovim-nightly [version]  (e.g. 0.13 / 0.14; omit for latest nightly)
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 #:property TargetFramework=net10.0-windows
@@ -20,9 +21,31 @@ using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using WindowsShortcutFactory;
 
-bool HasFlag(string name) => args.Contains(name, StringComparer.OrdinalIgnoreCase);
+bool HasFlag(string name) => args.Any(a =>
+    a.Equals(name, StringComparison.OrdinalIgnoreCase)
+    || a.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase));
+
+string? GetFlagValue(string name)
+{
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+        {
+            if (i + 1 < args.Length && !args[i + 1].StartsWith('-'))
+                return args[i + 1];
+            return null;
+        }
+
+        string prefix = name + "=";
+        if (args[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return args[i][prefix.Length..];
+    }
+
+    return null;
+}
 
 bool dryRun = HasFlag("--dry-run");
 bool all = HasFlag("--all");
@@ -36,6 +59,7 @@ bool doSymlinks = all || HasFlag("--symlinks");
 bool doBat = all || HasFlag("--bat");
 bool doStartup = all || HasFlag("--startup");
 bool doNeovimNightly = all || HasFlag("--neovim-nightly");
+string? neovimVersion = GetFlagValue("--neovim-nightly");
 
 bool anySelected = doWinget || doChoco || doPsModules || doDotnetTools
     || doCleanup || doEnv || doSymlinks || doBat || doStartup || doNeovimNightly;
@@ -46,6 +70,7 @@ if (!anySelected)
     Console.WriteLine("Pass --all, or one or more of:");
     Console.WriteLine("  --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --neovim-nightly");
     Console.WriteLine("Optional: --dry-run (preview only, no elevation required)");
+    Console.WriteLine("Optional: --neovim-nightly [version] (e.g. 0.13 or 0.14; omit version for latest nightly)");
     return 0;
 }
 
@@ -285,7 +310,7 @@ if (doStartup)
 }
 
 if (doNeovimNightly)
-    await UpdateNeovimNightlyAsync(dryRun);
+    await UpdateNeovimNightlyAsync(dryRun, neovimVersion);
 
 Console.WriteLine(dryRun ? "\nDry run complete." : "\nSetup complete.");
 return 0;
@@ -482,25 +507,43 @@ static string? FindAutoHotkeyExe()
     return null;
 }
 
-// Downloads Neovim nightly next to stable (C:\tools\neovim), for use via `vin`.
-static async Task UpdateNeovimNightlyAsync(bool dryRun)
+// Downloads Neovim next to stable (C:\tools\neovim), for use via `vin`.
+// With no version: latest nightly. With e.g. "0.13" / "0.14": latest build in that series
+// (nightly when it is still on that line, otherwise the newest matching release tag).
+static async Task UpdateNeovimNightlyAsync(bool dryRun, string? version)
 {
-    const string uri = "https://github.com/neovim/neovim/releases/download/nightly/nvim-win64.zip";
     string dest = @"C:\tools\neovim-nightly";
     string nvimExe = Path.Combine(dest, @"nvim-win64\bin\nvim.exe");
+    const string assetName = "nvim-win64.zip";
+
+    using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("WinDots-Setup");
+    http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+
+    string uri;
+    string label;
+    try
+    {
+        (uri, label) = await ResolveNeovimDownloadAsync(http, version, assetName);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"  ! Failed to resolve Neovim download: {ex.Message}");
+        return;
+    }
 
     if (dryRun)
     {
+        Console.WriteLine($"  [neovim-nightly] would download {label}");
         Console.WriteLine($"  [neovim-nightly] would download {uri}");
         Console.WriteLine($"  [neovim-nightly] would extract to {dest}");
         return;
     }
 
-    Console.WriteLine("Updating Neovim nightly...");
+    Console.WriteLine($"Updating Neovim ({label})...");
     string zip = Path.Combine(Path.GetTempPath(), "nvim-nightly.zip");
     try
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         await using (var fs = File.Create(zip))
         {
             await using var stream = await http.GetStreamAsync(uri);
@@ -520,12 +563,122 @@ static async Task UpdateNeovimNightlyAsync(bool dryRun)
     }
     catch (Exception ex)
     {
-        Console.Error.WriteLine($"  ! Failed to update Neovim nightly: {ex.Message}");
+        Console.Error.WriteLine($"  ! Failed to update Neovim: {ex.Message}");
     }
     finally
     {
         try { File.Delete(zip); } catch { /* ignore */ }
     }
+}
+
+static async Task<(string Uri, string Label)> ResolveNeovimDownloadAsync(
+    HttpClient http, string? version, string assetName)
+{
+    const string nightlyUri = "https://github.com/neovim/neovim/releases/download/nightly/nvim-win64.zip";
+
+    if (string.IsNullOrWhiteSpace(version))
+        return (nightlyUri, "nightly");
+
+    string requested = version.Trim().TrimStart('v', 'V');
+    using var response = await http.GetAsync(
+        "https://api.github.com/repos/neovim/neovim/releases?per_page=100");
+    response.EnsureSuccessStatusCode();
+
+    await using var stream = await response.Content.ReadAsStreamAsync();
+    using var doc = await JsonDocument.ParseAsync(stream);
+
+    string? nightlyUriForVersion = null;
+    string? nightlyLabel = null;
+    string? bestTag = null;
+    Version? bestVersion = null;
+
+    foreach (var release in doc.RootElement.EnumerateArray())
+    {
+        string? tag = release.GetProperty("tag_name").GetString();
+        if (string.IsNullOrEmpty(tag) || tag is "stable")
+            continue;
+
+        if (tag.Equals("nightly", StringComparison.OrdinalIgnoreCase))
+        {
+            string body = release.TryGetProperty("body", out var bodyEl)
+                ? bodyEl.GetString() ?? ""
+                : "";
+            if (TryGetNvimVersionFromBody(body, out string nightlyVer)
+                && VersionSeriesMatches(nightlyVer, requested))
+            {
+                nightlyUriForVersion =
+                    $"https://github.com/neovim/neovim/releases/download/nightly/{assetName}";
+                nightlyLabel = $"nightly ({nightlyVer})";
+            }
+
+            continue;
+        }
+
+        if (!tag.StartsWith('v'))
+            continue;
+
+        string tagVer = tag[1..];
+        if (!VersionSeriesMatches(tagVer, requested))
+            continue;
+
+        // Prefer the highest numeric version among matching release tags.
+        string numeric = tagVer.Split('-', 2)[0];
+        if (!Version.TryParse(numeric, out var parsed))
+            continue;
+
+        if (bestVersion is null || parsed > bestVersion)
+        {
+            bestVersion = parsed;
+            bestTag = tag;
+        }
+    }
+
+    // Nightly wins when it is still developing the requested series.
+    if (nightlyUriForVersion is not null)
+        return (nightlyUriForVersion, nightlyLabel!);
+
+    if (bestTag is not null)
+    {
+        string uri = $"https://github.com/neovim/neovim/releases/download/{bestTag}/{assetName}";
+        return (uri, bestTag);
+    }
+
+    throw new InvalidOperationException(
+        $"No Neovim release found matching version '{requested}'.");
+}
+
+static bool TryGetNvimVersionFromBody(string body, out string version)
+{
+    version = "";
+    const string marker = "NVIM v";
+    int start = body.IndexOf(marker, StringComparison.Ordinal);
+    if (start < 0)
+        return false;
+
+    start += marker.Length;
+    int end = start;
+    while (end < body.Length)
+    {
+        char c = body[end];
+        if (char.IsLetterOrDigit(c) || c is '.' or '-')
+            end++;
+        else
+            break;
+    }
+
+    if (end == start)
+        return false;
+
+    version = body[start..end];
+    return true;
+}
+
+// "0.13" matches 0.13 / 0.13.0 / 0.13.0-dev-1; "0.1" does not match 0.13.
+static bool VersionSeriesMatches(string releaseVersion, string requested)
+{
+    string core = releaseVersion.Split('-', 2)[0];
+    return core.Equals(requested, StringComparison.Ordinal)
+        || core.StartsWith(requested + ".", StringComparison.Ordinal);
 }
 
 // Runs a command, streaming its output to the console; returns the exit code.
