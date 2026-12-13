@@ -19,6 +19,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -185,16 +186,33 @@ if (!dryRun && !IsAdministrator())
 
 if (doWinget)
 {
-    Console.WriteLine("Installing missing winget dependencies...");
-    string installedWinget = dryRun ? "" : RunCapture("winget", "list");
+    Console.WriteLine("Installing/upgrading winget dependencies...");
+    string installedWinget = dryRun ? "" : RunCapture("winget", "list --accept-source-agreements");
+    string outdatedWinget = dryRun ? "" : RunCapture("winget", "upgrade --accept-source-agreements");
+    string userWinget = dryRun ? "" : RunCapture("winget", "list --scope user --accept-source-agreements");
     foreach (var dep in wingetDeps)
     {
-        if (installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
-            continue;
         if (dryRun)
-            Console.WriteLine($"  [winget] would install {dep}");
-        else
+        {
+            Console.WriteLine($"  [winget] would install/upgrade {dep}");
+            continue;
+        }
+
+        if (!installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
             RunStream("winget", $"install --id {dep}");
+        else if (outdatedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+        {
+            if (userWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"  [winget] upgrading user-scoped package {dep} (de-elevated)...");
+                if (RunStreamDeElevated("winget", $"upgrade --id {dep}") < 0)
+                    Console.Error.WriteLine($"  ! Could not de-elevate; run in a non-admin terminal: winget upgrade --id {dep}");
+            }
+            else
+            {
+                RunStream("winget", $"upgrade --id {dep}");
+            }
+        }
     }
 
     // Path refresh so freshly-installed tools (choco, bat, ...) are resolvable
@@ -203,19 +221,30 @@ if (doWinget)
 
 if (doChoco)
 {
-    Console.WriteLine("Installing missing chocolatey dependencies...");
+    Console.WriteLine("Installing/upgrading chocolatey dependencies...");
     if (!doWinget)
         RefreshPath();
     var installedChoco = (dryRun ? "" : RunCapture("choco", "list --local --limit-output --id-only"))
-        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var outdatedChoco = (dryRun ? "" : RunCapture("choco", "outdated --limit-output"))
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(line => line.Split('|'))
+        .Where(parts => parts.Length >= 1 && (parts.Length < 4 || !parts[3].Equals("true", StringComparison.OrdinalIgnoreCase)))
+        .Select(parts => parts[0])
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
     foreach (var dep in chocoDeps)
     {
-        if (installedChoco.Contains(dep, StringComparer.OrdinalIgnoreCase))
-            continue;
         if (dryRun)
-            Console.WriteLine($"  [choco] would install {dep}");
-        else
+        {
+            Console.WriteLine($"  [choco] would install/upgrade {dep}");
+            continue;
+        }
+
+        if (!installedChoco.Contains(dep))
             RunStream("choco", $"install {dep} -y");
+        else if (outdatedChoco.Contains(dep))
+            RunStream("choco", $"upgrade {dep} -y");
     }
 }
 
@@ -476,7 +505,6 @@ void CreateStartupShortcuts()
             shortcut.Save(linkFile);
             Console.WriteLine($"  {linkFile}");
             Console.WriteLine($"    -> {ahkExe} \"{scriptPath}\"");
-            Process.Start(new ProcessStartInfo(ahkExe, $"\"{scriptPath}\"") { UseShellExecute = true });
         }
         catch (Exception ex)
         {
@@ -746,5 +774,121 @@ static (int ExitCode, string Stderr) RunCaptureExit(string fileName, string argu
     catch (Exception ex)
     {
         return (-1, ex.Message);
+    }
+}
+
+// Runs a command using the non-elevated Explorer shell token so user-scoped winget upgrades work from an admin terminal.
+static int RunStreamDeElevated(string fileName, string arguments) =>
+    NativeDeElevate.Run(fileName, arguments);
+
+static class NativeDeElevate
+{
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const uint TOKEN_DUPLICATE = 0x0002;
+    private const uint TOKEN_QUERY = 0x0008;
+    private const uint TOKEN_ASSIGN_PRIMARY = 0x0001;
+    private const uint TOKEN_ADJUST_DEFAULT = 0x0080;
+    private const uint TOKEN_ADJUST_SESSIONID = 0x0100;
+    private const int SecurityImpersonation = 2;
+    private const int TokenPrimary = 1;
+    private const uint INFINITE = 0xFFFFFFFF;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct STARTUPINFO
+    {
+        public int cb;
+        public string? lpReserved;
+        public string? lpDesktop;
+        public string? lpTitle;
+        public int dwX, dwY, dwXSize, dwYSize;
+        public int dwXCountChars, dwYCountChars;
+        public int dwFillAttribute, dwFlags;
+        public short wShowWindow, cbReserved2;
+        public nint lpReserved2, hStdInput, hStdOutput, hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_INFORMATION
+    {
+        public nint hProcess, hThread;
+        public int dwProcessId, dwThreadId;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetShellWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(nint ProcessHandle, uint DesiredAccess, out nint TokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool DuplicateTokenEx(
+        nint hExistingToken, uint dwDesiredAccess, nint lpTokenAttributes,
+        int ImpersonationLevel, int TokenType, out nint phNewToken);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CreateProcessWithTokenW(
+        nint hToken, uint dwLogonFlags, string? lpApplicationName, string lpCommandLine,
+        uint dwCreationFlags, nint lpEnvironment, string? lpCurrentDirectory,
+        ref STARTUPINFO lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(nint hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(nint hObject);
+
+    public static int Run(string fileName, string arguments)
+    {
+        nint shellHwnd = GetShellWindow();
+        if (shellHwnd == 0)
+            return -1;
+
+        _ = GetWindowThreadProcessId(shellHwnd, out uint shellPid);
+        if (shellPid == 0)
+            return -1;
+
+        nint hShellProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, shellPid);
+        if (hShellProcess == 0)
+            return -1;
+
+        nint hShellToken = 0;
+        nint hPrimaryToken = 0;
+        PROCESS_INFORMATION pi = default;
+
+        try
+        {
+            if (!OpenProcessToken(hShellProcess, TOKEN_DUPLICATE, out hShellToken))
+                return -1;
+
+            uint access = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY
+                | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
+            if (!DuplicateTokenEx(hShellToken, access, 0, SecurityImpersonation, TokenPrimary, out hPrimaryToken))
+                return -1;
+
+            var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
+            string cmdLine = $"{fileName} {arguments}";
+            if (!CreateProcessWithTokenW(hPrimaryToken, 0, null, cmdLine, 0, 0, null, ref si, out pi))
+                return -1;
+
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            return GetExitCodeProcess(pi.hProcess, out uint exitCode) ? (int)exitCode : -1;
+        }
+        finally
+        {
+            if (pi.hThread != 0) CloseHandle(pi.hThread);
+            if (pi.hProcess != 0) CloseHandle(pi.hProcess);
+            if (hPrimaryToken != 0) CloseHandle(hPrimaryToken);
+            if (hShellToken != 0) CloseHandle(hShellToken);
+            CloseHandle(hShellProcess);
+        }
     }
 }
