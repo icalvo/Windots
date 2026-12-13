@@ -1,3 +1,6 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+
 ; # Win, ! Alt, ^ Ctrl, + Shift, > Right, < Left
 #!r::Reload
 
