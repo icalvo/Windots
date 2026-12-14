@@ -12,9 +12,7 @@
 // Neovim: --neovim-nightly [version]  (e.g. 0.13 / 0.14; omit for latest nightly)
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-#:property TargetFramework=net10.0-windows
-#:property BuiltInComInteropSupport=true
-#:package WindowsShortcutFactory@1.2.0
+#:property TargetFramework=net11.0-windows
 
 using System.Diagnostics;
 using System.IO.Compression;
@@ -23,7 +21,6 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
-using WindowsShortcutFactory;
 
 bool HasFlag(string name) => args.Any(a =>
     a.Equals(name, StringComparison.OrdinalIgnoreCase)
@@ -117,7 +114,7 @@ string[] wingetDeps =
     "mbuilov.sed",
     "microsoft.dotnet.sdk.10",
     "microsoft.dotnet.sdk.11",
-    "microsoft.dotnet.sdk.preview",
+    // "microsoft.dotnet.sdk.preview",
     "microsoft.powershell",
     "openjs.nodejs.lts",
     "sst.opencode",
@@ -160,10 +157,33 @@ string[] psModules =
     "ps-color-scripts",
 ];
 
-// dotnet global tools
-string[] dotnetTools =
+// dotnet global tools (PackageId, Prerelease)
+(string PackageId, bool Prerelease)[] dotnetTools =
 [
-    "dotnet-suggest",
+    ("centralisedpackageconverter", false),
+    ("config2json", false),
+    ("csharpier", false),
+    ("csharprepl", false),
+    ("dependensee", false),
+    ("dotnet-affected", false),
+    ("dotnet-config2json", false),
+    ("dotnet-ef", false),
+    ("dotnet-serve", false),
+    ("dotnet-subset", false),
+    ("dotnet-suggest", false),
+    ("easydotnet", false),
+    ("fantomas", false),
+    ("fornax", false),
+    ("frontiers.azuredevops.cli", false),
+    ("frontiers.configurationmanager.cli", false),
+    ("fsautocomplete", false),
+    ("midirec", false),
+    ("netcoreforce.modelgenerator", false),
+    ("roslyn-language-server", true),
+    ("scrap", false),
+    ("uno.check", false),
+    ("upgrade-assistant", false),
+    ("wix", false),
 ];
 
 // AutoHotkey scripts launched at logon. VimMode2 is an alternate draft and is omitted.
@@ -199,18 +219,46 @@ if (doWinget)
         }
 
         if (!installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"  [winget] installing {dep}...");
             RunStream("winget", $"install --id {dep}");
+        }
         else if (outdatedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
         {
-            if (userWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+            bool isUserScoped = userWinget.Contains(dep, StringComparison.OrdinalIgnoreCase);
+            int RunWinget(string arguments)
             {
-                Console.WriteLine($"  [winget] upgrading user-scoped package {dep} (de-elevated)...");
-                if (RunStreamDeElevated("winget", $"upgrade --id {dep}") < 0)
-                    Console.Error.WriteLine($"  ! Could not de-elevate; run in a non-admin terminal: winget upgrade --id {dep}");
+                if (!isUserScoped)
+                    return RunStream("winget", arguments);
+
+                int rc = RunStreamDeElevated("winget", arguments);
+                if (rc == -1)
+                    Console.Error.WriteLine($"  ! Could not de-elevate; run in a non-admin terminal: winget {arguments}");
+                return rc;
             }
-            else
+
+            Console.WriteLine(isUserScoped
+                ? $"  [winget] upgrading user-scoped package {dep} (de-elevated)..."
+                : $"  [winget] upgrading {dep}...");
+
+            int exitCode = RunWinget($"upgrade --id {dep}");
+
+            // Official winget HRESULTs (AppInstallerErrors.h):
+            // 0x8A15008E = install technology mismatch (must uninstall then install)
+            // 0x8A150014 = no installed package matched --id despite appearing in `winget upgrade`
+            const int WingetUpgradeNotSupported = unchecked((int)0x8A15008E);
+            const int WingetNoApplicationsFound = unchecked((int)0x8A150014);
+
+            if (exitCode == WingetUpgradeNotSupported)
             {
-                RunStream("winget", $"upgrade --id {dep}");
+                Console.WriteLine($"  [winget] install technology changed for {dep}, reinstalling...");
+                RunWinget($"uninstall --id {dep} --all-versions");
+                RunWinget($"install --id {dep}");
+            }
+            else if (exitCode == WingetNoApplicationsFound)
+            {
+                Console.WriteLine($"  [winget] upgrade could not match installed {dep}, falling back to install...");
+                RunWinget($"install --id {dep}");
             }
         }
     }
@@ -265,12 +313,13 @@ if (doPsModules)
 if (doDotnetTools)
 {
     Console.WriteLine("Installing dotnet tools...");
-    foreach (var tool in dotnetTools)
+    foreach (var (tool, prerelease) in dotnetTools)
     {
+        string prereleaseArg = prerelease ? " --prerelease" : "";
         if (dryRun)
-            Console.WriteLine($"  [dotnet] would install tool {tool}");
+            Console.WriteLine($"  [dotnet] would install tool {tool}{prereleaseArg}");
         else
-            RunStream("dotnet", $"tool install {tool} -g");
+            RunStream("dotnet", $"tool install {tool} -g{prereleaseArg}");
     }
 }
 
@@ -494,21 +543,32 @@ void CreateStartupShortcuts()
             continue;
         }
 
-        try
+        string script =
+            """
+            $ErrorActionPreference = 'Stop'
+            $shell = New-Object -ComObject WScript.Shell
+            $shortcut = $shell.CreateShortcut('{0}')
+            $shortcut.TargetPath = '{1}'
+            $shortcut.Arguments = '{2}'
+            $shortcut.WorkingDirectory = '{3}'
+            $shortcut.Save()
+            """
+            .Replace("{0}", EscapeForPwshSingleQuoted(linkFile))
+            .Replace("{1}", EscapeForPwshSingleQuoted(ahkExe))
+            .Replace("{2}", EscapeForPwshSingleQuoted($"\"{scriptPath}\""))
+            .Replace("{3}", EscapeForPwshSingleQuoted(ahkDir));
+
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var (exitCode, stderr) = RunCaptureExit("pwsh", $"-NoProfile -EncodedCommand {encoded}");
+        if (exitCode == 0)
         {
-            using var shortcut = new WindowsShortcut
-            {
-                Path = ahkExe,
-                Arguments = $"\"{scriptPath}\"",
-                WorkingDirectory = ahkDir,
-            };
-            shortcut.Save(linkFile);
             Console.WriteLine($"  {linkFile}");
             Console.WriteLine($"    -> {ahkExe} \"{scriptPath}\"");
         }
-        catch (Exception ex)
+        else
         {
-            Console.Error.WriteLine($"  ! Failed to create startup shortcut for {scriptName}: {ex.Message}");
+            string detail = string.IsNullOrWhiteSpace(stderr) ? $"exit code {exitCode}" : stderr.Trim();
+            Console.Error.WriteLine($"  ! Failed to create startup shortcut for {scriptName}: {detail}");
         }
     }
 }
