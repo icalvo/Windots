@@ -10,14 +10,23 @@
     "initialCols": 150,
     "initialPosition": ",",
     "initialRows": 38,
-    "keybindings": [
+    "keybindings":
+    [
         {
-            "id": "Terminal.CopyToClipboard",
-            "keys": "ctrl+c"
+            "id": "Terminal.MoveTabBackward",
+            "keys": "ctrl+pgup"
+        },
+        {
+            "id": "Terminal.MoveTabForward",
+            "keys": "ctrl+pgdn"
         },
         {
             "id": "Terminal.DuplicatePaneDown",
             "keys": "alt+shift+minus"
+        },
+        {
+            "id": "Terminal.CopyToClipboard",
+            "keys": "ctrl+c"
         },
         {
             "id": "Terminal.PasteFromClipboard",
@@ -41,15 +50,19 @@
         }
     ],
     "launchMode": "maximized",
-    "newTabMenu": [
+    "newTabMenu":
+    [
         {
             "type": "remainingProfiles"
         }
     ],
-    "profiles": {
-        "defaults": {
+    "profiles":
+    {
+        "defaults":
+        {
             "colorScheme": "cyberdream",
-            "font": {
+            "font":
+            {
                 "face": "JetBrainsMono Nerd Font",
                 "size": 12
             },
@@ -57,12 +70,14 @@
             "padding": "4",
             "scrollbarState": "hidden",
             "tabColor": "#B84C4C",
-            "unfocusedAppearance": {
+            "unfocusedAppearance":
+            {
                 "experimental.pixelShaderPath": "InactivePane.hlsl"
             },
             "useAcrylic": true
         },
-        "list": [
+        "list":
+        [
             {
                 "commandline": "%SystemRoot%\\System32\\cmd.exe",
                 "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
@@ -78,7 +93,8 @@
             },
             {
                 "commandline": "pwsh.exe --nologo -NoExit -Command \"Write-Host 'Launching agent, please wait...'; ag\"",
-                "font": {
+                "font":
+                {
                     "face": "JetBrainsMono Nerd Font",
                     "size": 9
                 },
@@ -88,7 +104,8 @@
             },
             {
                 "commandline": "pwsh.exe --nologo -NoExit -Command \"Write-Host 'Launching agent, please wait...'; agc\"",
-                "font": {
+                "font":
+                {
                     "face": "JetBrainsMono Nerd Font",
                     "size": 9
                 },
@@ -109,7 +126,8 @@
             }
         ]
     },
-    "schemes": [
+    "schemes":
+    [
         {
             "background": "#16181A",
             "black": "#16181A",
@@ -137,19 +155,29 @@
     "showTabsFullscreen": true,
     "showTabsInTitlebar": true,
     "theme": "Subtle Tabs",
-    "themes": [
+    "themes":
+    [
         {
             "name": "Subtle Tabs",
-            "tab": {
-                "background": "#A04040",
-                "unfocusedBackground": "#1A1C20"
+            "tab":
+            {
+                "background": "#A04040FF",
+                "iconStyle": "default",
+                "showCloseButton": "always",
+                "unfocusedBackground": "#1A1C20FF"
             },
-            "tabRow": {
-                "background": "#0E0F12",
-                "unfocusedBackground": "#08090A"
+            "tabRow":
+            {
+                "background": "#0E0F12FF",
+                "unfocusedBackground": "#08090AFF"
             },
-            "window": {
-                "applicationTheme": "dark"
+            "window":
+            {
+                "applicationTheme": "dark",
+                "experimental.rainbowFrame": false,
+                "frame": null,
+                "unfocusedFrame": null,
+                "useMica": false
             }
         }
     ],
