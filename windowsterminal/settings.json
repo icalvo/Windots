@@ -126,7 +126,7 @@
             },
             {
                 "guid": "{5fb123f1-af88-5b5c-8953-d14a8def1978}",
-                "hidden": true,
+                "hidden": false,
                 "name": "PowerShell 7",
                 "source": "Windows.Terminal.PowershellCore"
             }
