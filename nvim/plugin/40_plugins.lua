@@ -820,6 +820,10 @@ on_filetypes({ 'http', 'rest' }, function()
     kulala_keymaps_prefix = '',
     additional_curl_options = { '-k' },
     default_env = '',
+    kulala_core = {
+      -- Use the Windows system curl; the bundled curl.exe is blocked by Defender on this machine.
+      curl_path = [[C:\Windows\System32\curl.exe]],
+    },
   })
 end, 'Setup kulala on first HTTP buffer')
 
