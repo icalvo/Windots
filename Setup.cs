@@ -146,6 +146,7 @@ string[] chocoDeps =
     "zoxide",
     "yt-dlp",
     "imagemagick",
+    "bettertrumpet",
 ];
 
 // PowerShell Gallery modules (installed via pwsh - no BCL/NuGet equivalent exists)
