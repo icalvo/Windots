@@ -126,12 +126,13 @@ string[] wingetDeps =
 string[] chocoDeps =
 [
     "bat",
-    "caffeine",
+    "chocolatey",
     "fd",
     "fzf",
     "gawk",
     "haskell-language-server",
     "jq",
+    "yq",
     "lazygit",
     "mingw",
     "nerd-fonts-jetbrainsmono",
