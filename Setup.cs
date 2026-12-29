@@ -81,23 +81,23 @@ string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.Progra
 // Linked Files (Destination => Source). Sources are relative to this script.
 (string Destination, string Source)[] symlinks =
 [
-    (GetPowerShellProfile(),                                                                            @".\Profile.ps1"),
-    (Path.Combine(home, "AutoHotKey"),                                                                  @".\AutoHotKey"),
-    (Path.Combine(home, @"AppData\Local\nvim"),                                                         @".\nvim"),
-    (Path.Combine(home, @"AppData\Local\k9s"),                                                          @".\k9s"),
-    (Path.Combine(home, @"AppData\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"), @".\windowsterminal\settings.json"),
-    (Path.Combine(home, @"AppData\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\InactivePane.hlsl"), @".\windowsterminal\InactivePane.hlsl"),
-    (Path.Combine(home, ".gitconfig"),                                                                  @".\.gitconfig"),
-    (Path.Combine(home, @"AppData\Local\lazygit"),                                                      @".\lazygit"),
-    (Path.Combine(home, @"AppData\Roaming\neovide"),                                                    @".\neovide"),
-    (Path.Combine(programFiles, @"WezTerm\wezterm_modules"),                                            @".\wezterm"),
-    (Path.Combine(home, ".ideavimrc"),                                                                  @".\.ideavimrc"),
-    (Path.Combine(home, @"AppData\Roaming\yazi\config"),                                                @".\yazi"),
-    (Path.Combine(home, @".cursor\hooks.json"),                                                         @".\cursor\hooks.json"),
-    (Path.Combine(home, @".cursor\hooks"),                                                              @".\cursor\hooks"),
-    (Path.Combine(home, @".cursor\skills"),                                                             @".\cursor\skills"),
-    (Path.Combine(home, @".cursor\user-rules"),                                                         @".\cursor\user-rules"),
-    (Path.Combine(home, @"AppData\Roaming\Cursor\User\keybindings.json"),                               @".\cursor\keybindings.json"),
+    (GetPowerShellProfile(),                                                                                       @".\Profile.ps1"),
+    (home / "AutoHotKey",                                                                                          @".\AutoHotKey"),
+    (home / @"AppData\Local\nvim",                                                                                 @".\nvim"),
+    (home / @"AppData\Local\k9s",                                                                                  @".\k9s"),
+    (home / @"AppData\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json",            @".\windowsterminal\settings.json"),
+    (home / @"AppData\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\InactivePane.hlsl",        @".\windowsterminal\InactivePane.hlsl"),
+    (home / ".gitconfig",                                                                                          @".\.gitconfig"),
+    (home / @"AppData\Local\lazygit",                                                                              @".\lazygit"),
+    (home / @"AppData\Roaming\neovide",                                                                            @".\neovide"),
+    (programFiles / @"WezTerm\wezterm_modules",                                                                    @".\wezterm"),
+    (home / ".ideavimrc",                                                                                          @".\.ideavimrc"),
+    (home / @"AppData\Roaming\yazi\config",                                                                        @".\yazi"),
+    (home / @".cursor\hooks.json",                                                                                 @".\cursor\hooks.json"),
+    (home / @".cursor\hooks",                                                                                      @".\cursor\hooks"),
+    (home / @".cursor\skills",                                                                                     @".\cursor\skills"),
+    (home / @".cursor\user-rules",                                                                                 @".\cursor\user-rules"),
+    (home / @"AppData\Roaming\Cursor\User\keybindings.json",                                                       @".\cursor\keybindings.json"),
 ];
 
 // Winget dependencies (string = install+upgrade; InstallOnly = bootstrap install only)
@@ -354,7 +354,7 @@ if (doDotnetTools)
 if (doCleanup)
 {
     // Delete OOTB Nvim shortcuts (including QT)
-    string nvimShortcuts = Path.Combine(home, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Neovim");
+    string nvimShortcuts = home / @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Neovim";
     if (Directory.Exists(nvimShortcuts))
     {
         if (dryRun)
@@ -370,8 +370,8 @@ if (doCleanup)
 
 if (doEnv)
 {
-    string weztermConfig = Path.Combine(scriptRoot, @"wezterm\wezterm.lua");
-    string cliDir = Path.Combine(scriptRoot, "CLI");
+    string weztermConfig = scriptRoot / @"wezterm\wezterm.lua";
+    string cliDir = scriptRoot / "CLI";
     if (dryRun)
     {
         Console.WriteLine($"  would set user env WEZTERM_CONFIG_FILE={weztermConfig}");
@@ -448,7 +448,7 @@ static string GetPowerShellProfile()
         return fromPwsh;
 
     string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-    return Path.Combine(documents, "PowerShell", "profile.ps1");
+    return documents / "PowerShell" / "profile.ps1";
 }
 
 static void RefreshPath()
@@ -549,7 +549,7 @@ static void DeletePath(string path)
 
 void CreateStartupShortcuts()
 {
-    string ahkDir = Path.Combine(home, "AutoHotKey");
+    string ahkDir = home / "AutoHotKey";
     string startupDir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
     string? ahkExe = FindAutoHotkeyExe();
 
@@ -561,8 +561,8 @@ void CreateStartupShortcuts()
 
     foreach (string scriptName in ahkStartupScripts)
     {
-        string scriptPath = Path.Combine(ahkDir, scriptName);
-        string linkFile = Path.Combine(startupDir, Path.ChangeExtension(scriptName, ".lnk"));
+        string scriptPath = ahkDir / scriptName;
+        string linkFile = startupDir / Path.ChangeExtension(scriptName, ".lnk");
 
         if (!dryRun && !File.Exists(scriptPath))
         {
@@ -612,12 +612,9 @@ static string? FindAutoHotkeyExe()
 {
     string[] candidates =
     [
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            @"Programs\AutoHotkey\v2\AutoHotkey64.exe"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            @"AutoHotkey\v2\AutoHotkey64.exe"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            @"AutoHotkey\v2\AutoHotkey64.exe"),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) / @"Programs\AutoHotkey\v2\AutoHotkey64.exe",
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) / @"AutoHotkey\v2\AutoHotkey64.exe",
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) / @"AutoHotkey\v2\AutoHotkey64.exe",
     ];
 
     foreach (string candidate in candidates)
@@ -635,7 +632,7 @@ static string? FindAutoHotkeyExe()
 void ConfigureKeyboardManager()
 {
     const string resourceArgs = "--resource profile --module KeyboardManager";
-    string profilePath = Path.Combine(scriptRoot, @"powertoys\keyboard-manager.json");
+    string profilePath = scriptRoot / @"powertoys\keyboard-manager.json";
     string? dscExe = FindPowerToysDscExe();
 
     if (dscExe is null)
@@ -733,8 +730,8 @@ static string? FindPowerToysDscExe()
 {
     string[] candidates =
     [
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"PowerToys\PowerToys.DSC.exe"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PowerToys\PowerToys.DSC.exe"),
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) / @"PowerToys\PowerToys.DSC.exe",
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) / @"PowerToys\PowerToys.DSC.exe",
     ];
 
     return candidates.FirstOrDefault(File.Exists);
@@ -746,7 +743,7 @@ static string? FindPowerToysDscExe()
 static async Task UpdateNeovimNightlyAsync(bool dryRun, string? version)
 {
     string dest = @"C:\tools\neovim-nightly";
-    string nvimExe = Path.Combine(dest, @"nvim-win64\bin\nvim.exe");
+    string nvimExe = dest / @"nvim-win64\bin\nvim.exe";
     const string assetName = "nvim-win64.zip";
 
     using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
@@ -774,7 +771,7 @@ static async Task UpdateNeovimNightlyAsync(bool dryRun, string? version)
     }
 
     Console.WriteLine($"Updating Neovim ({label})...");
-    string zip = Path.Combine(Path.GetTempPath(), "nvim-nightly.zip");
+    string zip = Path.GetTempPath() / "nvim-nightly.zip";
     try
     {
         await using (var fs = File.Create(zip))
@@ -999,6 +996,15 @@ union WingetDep(string, InstallOnly);
 record Prerelease(string PackageName);
 
 union DotnetTool(string, Prerelease);
+
+static class PathExtensions
+{
+    extension(string)
+    {
+        public static string operator /(string left, string right) => Path.Combine(left, right);
+    }
+}
+
 static class NativeDeElevate
 {
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
