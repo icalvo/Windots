@@ -160,30 +160,30 @@ string[] psModules =
 ];
 
 // dotnet global tools (PackageId, Prerelease)
-(string PackageId, bool Prerelease)[] dotnetTools =
+DotnetTool[] dotnetTools =
 [
-    ("centralisedpackageconverter", false),
-    ("config2json", false),
-    ("csharpier", false),
-    ("csharprepl", false),
-    ("dependensee", false),
-    ("dotnet-affected", false),
-    ("dotnet-config2json", false),
-    ("dotnet-ef", false),
-    ("dotnet-serve", false),
-    ("dotnet-subset", false),
-    ("dotnet-suggest", false),
-    ("easydotnet", false),
-    ("fantomas", false),
-    ("fornax", false),
-    ("fsautocomplete", false),
-    ("midirec", false),
-    ("netcoreforce.modelgenerator", false),
-    ("roslyn-language-server", true),
-    ("scrap", false),
-    ("uno.check", false),
-    ("upgrade-assistant", false),
-    ("wix", false),
+    "centralisedpackageconverter",
+    "config2json",
+    "csharpier",
+    "csharprepl",
+    "dependensee",
+    "dotnet-affected",
+    "dotnet-config2json",
+    "dotnet-ef",
+    "dotnet-serve",
+    "dotnet-subset",
+    "dotnet-suggest",
+    "easydotnet",
+    "fantomas",
+    "fornax",
+    "fsautocomplete",
+    "midirec",
+    "netcoreforce.modelgenerator",
+    new Prerelease("roslyn-language-server"),
+    "scrap",
+    "uno.check",
+    "upgrade-assistant",
+    "wix",
 ];
 
 // AutoHotkey scripts launched at logon. VimMode2 is an alternate draft and is omitted.
@@ -333,8 +333,13 @@ if (doPsModules)
 if (doDotnetTools)
 {
     Console.WriteLine("Installing dotnet tools...");
-    foreach (var (tool, prerelease) in dotnetTools)
+    foreach (var dotnetTool in dotnetTools)
     {
+        var (tool, prerelease) = dotnetTool switch
+        {
+            string packageId => (packageId, false),
+            Prerelease p => (p.PackageName, true)
+        };
         string prereleaseArg = prerelease ? " --prerelease" : "";
         if (dryRun)
             Console.WriteLine($"  [dotnet] would install tool {tool}{prereleaseArg}");
@@ -866,6 +871,10 @@ record InstallOnly(string PackageName);
 
 union WingetDep(string, InstallOnly);
 
+// Dotnet tool that requires prerelease.
+record Prerelease(string PackageName);
+
+union DotnetTool(string, Prerelease);
 static class NativeDeElevate
 {
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
