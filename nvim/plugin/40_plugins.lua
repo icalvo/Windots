@@ -1326,3 +1326,10 @@ Config.new_autocmd(
   function() Config.ensure_org() end,
   'Lazy-load orgmode on first Org/Roam command'
 )
+
+add(gh('HakonHarnes/img-clip.nvim'))
+require('img-clip').setup({
+  default = {
+    relative_to_current_file = true,
+  },
+})
