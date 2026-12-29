@@ -44,8 +44,12 @@ nmap('<PageUp>', '<C-u>', 'PgUp does half page')
 map('x', '>', '>gv', { desc = 'Shift right and stay visual' })
 map('x', '<', '<gv', { desc = 'Shift left and stay visual' })
 
--- Clear search highlight with <esc>
-nmap('<esc>', cmd('noh') .. '<esc>', 'Escape and clear hlsearch')
+-- Clear search highlight and multicursors with <esc>
+nmap(
+  '<esc>',
+  '<Cmd>nohlsearch<Bar>call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)<CR><Esc>',
+  'Escape, clear hlsearch and multicursors'
+)
 
 nmap('[<Space>', 'i<C-m><Esc>', 'Break line')
 nmap(']<Space>', 'mzo<Esc>0"_D`z', 'Insert line below')
