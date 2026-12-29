@@ -107,7 +107,7 @@ WingetDep[] wingetDeps =
     "agilebits.1password.cli",
     "appest.ticktick",
     "autohotkey.autohotkey",
-    new InstallOnly("chocolatey.chocolatey"),
+    InstallOnly("chocolatey.chocolatey"),
     "eza-community.eza",
     "ezwinports.make",
     "git.git",
@@ -182,7 +182,7 @@ DotnetTool[] dotnetTools =
     "fsautocomplete",
     "midirec",
     "netcoreforce.modelgenerator",
-    new Prerelease("roslyn-language-server"),
+    Prerelease("roslyn-language-server"),
     "scrap",
     "uno.check",
     "upgrade-assistant",
@@ -986,8 +986,12 @@ static (int ExitCode, string Stderr) RunCaptureExit(string fileName, string argu
 static int RunStreamDeElevated(string fileName, string arguments) =>
     NativeDeElevate.Run(fileName, arguments);
 
+static InstallOnly InstallOnly(string packageName) => new(packageName);
+static Prerelease Prerelease(string packageName) => new(packageName);
+
 // Winget package that should be installed if missing but never upgraded via winget.
 record InstallOnly(string PackageName);
+
 
 union WingetDep(string, InstallOnly);
 
