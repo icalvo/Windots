@@ -98,14 +98,14 @@ string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.Progra
     (Path.Combine(home, @"AppData\Roaming\Cursor\User\keybindings.json"),                               @".\cursor\keybindings.json"),
 ];
 
-// Winget dependencies
-string[] wingetDeps =
+// Winget dependencies (string = install+upgrade; InstallOnly = bootstrap install only)
+WingetDep[] wingetDeps =
 [
     "7zip.7zip",
     "agilebits.1password.cli",
     "appest.ticktick",
     "autohotkey.autohotkey",
-    "chocolatey.chocolatey",
+    new InstallOnly("chocolatey.chocolatey"),
     "eza-community.eza",
     "ezwinports.make",
     "git.git",
@@ -212,56 +212,76 @@ if (doWinget)
     string installedWinget = dryRun ? "" : RunCapture("winget", "list --accept-source-agreements");
     string outdatedWinget = dryRun ? "" : RunCapture("winget", "upgrade --accept-source-agreements");
     string userWinget = dryRun ? "" : RunCapture("winget", "list --scope user --accept-source-agreements");
-    foreach (var dep in wingetDeps)
+    foreach (var entry in wingetDeps)
     {
-        if (dryRun)
+        switch (entry)
         {
-            Console.WriteLine($"  [winget] would install/upgrade {dep}");
-            continue;
-        }
+            case InstallOnly(var dep):
+                if (dryRun)
+                {
+                    Console.WriteLine($"  [winget] would install {dep}");
+                    break;
+                }
 
-        if (!installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
-        {
-            Console.WriteLine($"  [winget] installing {dep}...");
-            RunStream("winget", $"install --id {dep}");
-        }
-        else if (outdatedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
-        {
-            bool isUserScoped = userWinget.Contains(dep, StringComparison.OrdinalIgnoreCase);
-            int RunWinget(string arguments)
-            {
-                if (!isUserScoped)
-                    return RunStream("winget", arguments);
+                if (!installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"  [winget] installing {dep}...");
+                    RunStream("winget", $"install --id {dep}");
+                }
+                break;
 
-                int rc = RunStreamDeElevated("winget", arguments);
-                if (rc == -1)
-                    Console.Error.WriteLine($"  ! Could not de-elevate; run in a non-admin terminal: winget {arguments}");
-                return rc;
-            }
+            case string dep:
+                if (dryRun)
+                {
+                    Console.WriteLine($"  [winget] would install/upgrade {dep}");
+                    break;
+                }
 
-            Console.WriteLine(isUserScoped
-                ? $"  [winget] upgrading user-scoped package {dep} (de-elevated)..."
-                : $"  [winget] upgrading {dep}...");
+                if (!installedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"  [winget] installing {dep}...");
+                    RunStream("winget", $"install --id {dep}");
+                }
+                else if (outdatedWinget.Contains(dep, StringComparison.OrdinalIgnoreCase))
+                {
+                    bool isUserScoped = userWinget.Contains(dep, StringComparison.OrdinalIgnoreCase);
+                    int RunWinget(string arguments)
+                    {
+                        if (!isUserScoped)
+                            return RunStream("winget", arguments);
 
-            int exitCode = RunWinget($"upgrade --id {dep}");
+                        int rc = RunStreamDeElevated("winget", arguments);
+                        if (rc == -1)
+                            Console.Error.WriteLine($"  ! Could not de-elevate; run in a non-admin terminal: winget {arguments}");
+                        return rc;
+                    }
 
-            // Official winget HRESULTs (AppInstallerErrors.h):
-            // 0x8A15008E = install technology mismatch (must uninstall then install)
-            // 0x8A150014 = no installed package matched --id despite appearing in `winget upgrade`
-            const int WingetUpgradeNotSupported = unchecked((int)0x8A15008E);
-            const int WingetNoApplicationsFound = unchecked((int)0x8A150014);
+                    Console.WriteLine(isUserScoped
+                        ? $"  [winget] upgrading user-scoped package {dep} (de-elevated)..."
+                        : $"  [winget] upgrading {dep}...");
 
-            if (exitCode == WingetUpgradeNotSupported)
-            {
-                Console.WriteLine($"  [winget] install technology changed for {dep}, reinstalling...");
-                RunWinget($"uninstall --id {dep} --all-versions");
-                RunWinget($"install --id {dep}");
-            }
-            else if (exitCode == WingetNoApplicationsFound)
-            {
-                Console.WriteLine($"  [winget] upgrade could not match installed {dep}, falling back to install...");
-                RunWinget($"install --id {dep}");
-            }
+                    int exitCode = RunWinget($"upgrade --id {dep}");
+
+                    // Official winget HRESULTs (AppInstallerErrors.h):
+                    // 0x8A15008E = install technology mismatch (must uninstall then install)
+                    // 0x8A150014 = no installed package matched --id despite appearing in `winget upgrade`
+                    const int WingetUpgradeNotSupported = unchecked((int)0x8A15008E);
+                    const int WingetNoApplicationsFound = unchecked((int)0x8A150014);
+
+                    if (exitCode == WingetUpgradeNotSupported)
+                    {
+                        Console.WriteLine($"  [winget] install technology changed for {dep}, reinstalling...");
+                        RunWinget($"uninstall --id {dep} --all-versions");
+                        RunWinget($"install --id {dep}");
+                    }
+                    else if (exitCode == WingetNoApplicationsFound)
+                    {
+                        Console.WriteLine($"  [winget] upgrade could not match installed {dep}, falling back to install...");
+                        RunWinget($"install --id {dep}");
+                    }
+                }
+                break;
+
         }
     }
 
@@ -842,6 +862,11 @@ static (int ExitCode, string Stderr) RunCaptureExit(string fileName, string argu
 // Runs a command using the non-elevated Explorer shell token so user-scoped winget upgrades work from an admin terminal.
 static int RunStreamDeElevated(string fileName, string arguments) =>
     NativeDeElevate.Run(fileName, arguments);
+
+// Winget package that should be installed if missing but never upgraded via winget.
+record InstallOnly(string PackageName);
+
+union WingetDep(string, InstallOnly);
 
 static class NativeDeElevate
 {
