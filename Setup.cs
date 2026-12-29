@@ -176,8 +176,6 @@ string[] psModules =
     ("easydotnet", false),
     ("fantomas", false),
     ("fornax", false),
-    ("frontiers.azuredevops.cli", false),
-    ("frontiers.configurationmanager.cli", false),
     ("fsautocomplete", false),
     ("midirec", false),
     ("netcoreforce.modelgenerator", false),
