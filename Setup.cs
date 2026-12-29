@@ -8,7 +8,7 @@
 // Run with:  dotnet run Setup.cs -- --all              (everything, elevated)
 //            dotnet run Setup.cs -- --symlinks --choco (selected steps)
 //            dotnet run Setup.cs -- --all --dry-run    (preview, no elevation needed)
-// Steps: --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --neovim-nightly
+// Steps: --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --powertoys --neovim-nightly
 // Neovim: --neovim-nightly [version]  (e.g. 0.13 / 0.14; omit for latest nightly)
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -21,6 +21,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 bool HasFlag(string name) => args.Any(a =>
     a.Equals(name, StringComparison.OrdinalIgnoreCase)
@@ -56,17 +57,18 @@ bool doEnv = all || HasFlag("--env");
 bool doSymlinks = all || HasFlag("--symlinks");
 bool doBat = all || HasFlag("--bat");
 bool doStartup = all || HasFlag("--startup");
+bool doPowerToys = all || HasFlag("--powertoys");
 bool doNeovimNightly = all || HasFlag("--neovim-nightly");
 string? neovimVersion = GetFlagValue("--neovim-nightly");
 
 bool anySelected = doWinget || doChoco || doPsModules || doDotnetTools
-    || doCleanup || doEnv || doSymlinks || doBat || doStartup || doNeovimNightly;
+    || doCleanup || doEnv || doSymlinks || doBat || doStartup || doPowerToys || doNeovimNightly;
 
 if (!anySelected)
 {
     Console.WriteLine("No setup steps selected — nothing to do.");
     Console.WriteLine("Pass --all, or one or more of:");
-    Console.WriteLine("  --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --neovim-nightly");
+    Console.WriteLine("  --winget --choco --ps-modules --dotnet-tools --cleanup --env --symlinks --bat --startup --powertoys --neovim-nightly");
     Console.WriteLine("Optional: --dry-run (preview only, no elevation required)");
     Console.WriteLine("Optional: --neovim-nightly [version] (e.g. 0.13 or 0.14; omit version for latest nightly)");
     return 0;
@@ -116,6 +118,7 @@ WingetDep[] wingetDeps =
     "microsoft.dotnet.sdk.11",
     // "microsoft.dotnet.sdk.preview",
     "microsoft.powershell",
+    "microsoft.powertoys",
     "openjs.nodejs.lts",
     "sst.opencode",
     "task.task",
@@ -412,6 +415,12 @@ if (doStartup)
     CreateStartupShortcuts();
 }
 
+if (doPowerToys)
+{
+    Console.WriteLine("Configuring PowerToys Keyboard Manager...");
+    ConfigureKeyboardManager();
+}
+
 if (doNeovimNightly)
     await UpdateNeovimNightlyAsync(dryRun, neovimVersion);
 
@@ -618,6 +627,117 @@ static string? FindAutoHotkeyExe()
     }
 
     return null;
+}
+
+// Applies powertoys\keyboard-manager.json through the PowerToys DSC CLI.
+// `set` replaces the whole profile, so it only runs when no remappings exist yet;
+// if the current remappings differ from the file, report an error and change nothing.
+void ConfigureKeyboardManager()
+{
+    const string resourceArgs = "--resource profile --module KeyboardManager";
+    string profilePath = Path.Combine(scriptRoot, @"powertoys\keyboard-manager.json");
+    string? dscExe = FindPowerToysDscExe();
+
+    if (dscExe is null)
+    {
+        if (dryRun)
+            Console.WriteLine($"  [powertoys] not installed yet; would apply {profilePath}");
+        else
+            Console.Error.WriteLine("  ! PowerToys.DSC.exe not found - install via winget (microsoft.powertoys) first");
+        return;
+    }
+
+    JsonNode? desired;
+    JsonNode? current;
+    try
+    {
+        desired = JsonNode.Parse(File.ReadAllText(profilePath))?["profile"];
+        current = JsonNode.Parse(RunCapture(dscExe, $"export {resourceArgs}"))?["profile"];
+    }
+    catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException)
+    {
+        Console.Error.WriteLine($"  ! Failed to read Keyboard Manager profile: {ex.Message}");
+        return;
+    }
+
+    if (desired is null || current is null)
+    {
+        Console.Error.WriteLine($"  ! Missing 'profile' in {(desired is null ? profilePath : "PowerToys export output")}");
+        return;
+    }
+
+    if (SameEntries(desired["keys"], current["keys"]) && SameEntries(desired["shortcuts"], current["shortcuts"]))
+    {
+        Console.WriteLine("  [powertoys] Keyboard Manager already matches, nothing to do");
+        return;
+    }
+
+    bool hasRemappings = current["keys"] is JsonArray { Count: > 0 } || current["shortcuts"] is JsonArray { Count: > 0 };
+    if (hasRemappings)
+    {
+        Console.Error.WriteLine($"  ! Keyboard Manager remappings differ from {profilePath}; nothing was changed.");
+        Console.Error.WriteLine($"    current: {current.ToJsonString()}");
+        Console.Error.WriteLine($"    file:    {desired.ToJsonString()}");
+        Console.Error.WriteLine("    To keep the current remappings, run in pwsh:");
+        Console.Error.WriteLine($"      & '{dscExe}' export {resourceArgs} | Set-Content '{profilePath}'");
+        Console.Error.WriteLine("    To overwrite them with the file, run in pwsh:");
+        Console.Error.WriteLine($"      & '{dscExe}' set {resourceArgs} --input (Get-Content -Raw '{profilePath}')");
+        return;
+    }
+
+    if (dryRun)
+    {
+        Console.WriteLine($"  [powertoys] would apply {profilePath}");
+        return;
+    }
+
+    string input = new JsonObject { ["profile"] = desired.DeepClone() }.ToJsonString();
+    try
+    {
+        // Argument list (not a string) so the JSON quotes are escaped correctly.
+        using var process = Process.Start(new ProcessStartInfo(dscExe,
+            ["set", "--resource", "profile", "--module", "KeyboardManager", "--input", input]));
+        process!.WaitForExit();
+        if (process.ExitCode == 0)
+            Console.WriteLine($"  [powertoys] applied {profilePath}");
+        else
+            Console.Error.WriteLine($"  ! Failed to apply Keyboard Manager profile: exit code {process.ExitCode}");
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"  ! Failed to apply Keyboard Manager profile: {ex.Message}");
+    }
+}
+
+// Compares two JSON arrays ignoring element order; a missing array equals an empty one.
+static bool SameEntries(JsonNode? left, JsonNode? right)
+{
+    var a = left as JsonArray ?? [];
+    var remaining = (right as JsonArray ?? []).ToList();
+    if (a.Count != remaining.Count)
+        return false;
+
+    foreach (var item in a)
+    {
+        int index = remaining.FindIndex(other => JsonNode.DeepEquals(item, other));
+        if (index < 0)
+            return false;
+        remaining.RemoveAt(index);
+    }
+
+    return true;
+}
+
+// PowerToys can be installed machine-wide or per-user.
+static string? FindPowerToysDscExe()
+{
+    string[] candidates =
+    [
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"PowerToys\PowerToys.DSC.exe"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PowerToys\PowerToys.DSC.exe"),
+    ];
+
+    return candidates.FirstOrDefault(File.Exists);
 }
 
 // Downloads Neovim next to stable (C:\tools\neovim), for use via `vin`.

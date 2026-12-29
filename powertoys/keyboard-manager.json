@@ -1,0 +1,9 @@
+{
+  "profile": {
+    "keys": [
+      { "from": "CapsLock", "to": "Esc" },
+      { "from": "Esc", "to": "CapsLock" }
+    ],
+    "shortcuts": []
+  }
+}
