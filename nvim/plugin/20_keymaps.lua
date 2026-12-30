@@ -52,7 +52,7 @@ nmap(
 )
 
 nmap('[<Space>', 'i<C-m><Esc>', 'Break line')
-nmap(']<Space>', 'mzo<Esc>0"_D`z', 'Insert line below')
+
 -- Paste linewise before/after current line
 -- Usage: `yiw` to yank a word and `]p` to put it on the next line.
 nmap('[p', cmd('exe "put! " . v:register'), 'Paste Above')
@@ -301,9 +301,11 @@ nmap_leader('g', function()
   vim.cmd('LazyGitCurrentFile')
 end, 'LazyGit')
 
+add_group  { mode = 'n', keys = '<Leader>k', desc = 'REST...' }
+
 -- h is for 'Harpoon'. Common usage:
--- - `<Leader>hv` - add    "core" label to current file.
--- - `<Leader>hV` - remove "core" label to current file.
+-- - `<Leader>hh` - add    "core" label to current file.
+-- - `<Leader>hH` - remove "core" label to current file.
 -- - `<Leader>hc` - pick among all files with "core" label.
 local make_pick_core = function(cwd, desc)
   return function()
@@ -357,10 +359,6 @@ nmap_leader("rn",  vim.lsp.buf.rename,                    "Rename")
 xmap_leader("rv",  refactor('extract_var'),           "Extract variable")
 nmap_leader("ra", tsto('swap', "swap_next('@function.outer')"), "Move function up")
 nmap_leader("rA", tsto('swap', "swap_previous('@function.outer'"), "Move function down")
-
-add_group  { mode = 'n', keys = '<Leader>R', desc = 'REST...' }
--- REST Client (lookup Kulala plugin configuration)
-
 add_group  { mode = 'n', keys = '<Leader>s', desc = 'Session...' }
 
 add_group  { mode = 'n', keys = '<Leader>t', desc = 'Terminal...' }

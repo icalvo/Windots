@@ -816,7 +816,7 @@ on_filetypes({ 'http', 'rest' }, function()
   add(gh('mistweaverco/kulala.nvim'))
   require('kulala').setup({
     global_keymaps = true,
-    global_keymaps_prefix = '<leader>R',
+    global_keymaps_prefix = '<leader>k',
     kulala_keymaps_prefix = '',
     additional_curl_options = { '-k' },
     default_env = '',
