@@ -341,7 +341,8 @@ if (doDotnetTools)
         var (tool, prerelease) = dotnetTool switch
         {
             string packageId => (packageId, false),
-            Prerelease p => (p.PackageName, true)
+            Prerelease(var p) => (p, true),
+            null => throw new UnreachableException(),
         };
         string prereleaseArg = prerelease ? " --prerelease" : "";
         if (dryRun)
