@@ -13,6 +13,7 @@
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 #:property TargetFramework=net11.0-windows
+#:property TreatWarningsAsErrors=true
 
 using System.Diagnostics;
 using System.IO.Compression;
