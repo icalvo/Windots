@@ -33,7 +33,7 @@
       "src": "https://github.com/selimacerbas/kitehost.nvim"
     },
     "kulala.nvim": {
-      "rev": "5129023d9f8fc4c26041d6549fc8d64adb325de8",
+      "rev": "13774f27cde05063cfde9a17bf358b823a47a60b",
       "src": "https://github.com/mistweaverco/kulala.nvim"
     },
     "lazygit.nvim": {
@@ -110,7 +110,7 @@
       "src": "https://github.com/nvim-pack/nvim-spectre"
     },
     "nvim-treesitter": {
-      "rev": "799ee3486d9d11f809252d3674a621964c91d9c1",
+      "rev": "2f870a463b134ef3150a52ebbc1021c9a1cde8f2",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter",
       "version": "'main'"
     },
