@@ -35,7 +35,9 @@ function y {
 	Remove-Item -Path $tmp
 }
 function em { doom emacs @args }
+function zq { zoxide query @args }
 function vin { & "C:\tools\neovim-nightly\nvim-win64\bin\nvim.exe" @args }
+$aiAgent = "cursor-agent"
 function Invoke-Agent
 {
     param(
@@ -60,7 +62,7 @@ function Invoke-Agent
         ) | Out-Null
         New-Item -ItemType File -Path $updateStamp -Force | Out-Null
     }
-    $cmdsrc = (Get-Command agent -CommandType ExternalScript, Application -ErrorAction Stop) | Where-Object { $_.CommandType -eq "Application" }
+    $cmdsrc = (Get-Command $aiAgent -CommandType ExternalScript, Application -ErrorAction Stop) | Where-Object { $_.CommandType -eq "Application" } | Select-Object -First 1
     & $cmdsrc --approve-mcps --yolo --trust @Args
 }
 
